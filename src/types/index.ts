@@ -49,6 +49,11 @@ export interface User {
   isBiometricsEnabled?: boolean;
   subscriptionTier?: 'free' | 'pro';
   subscriptionExpiresAt?: string;
+  hasUsedFreeTrial?: boolean;
+  referralCode?: string;
+  referredBy?: string;
+  referralCount?: number;
+  referralEarnings?: number;
   createdAt: string;
   updatedAt?: string;
 }

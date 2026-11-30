@@ -3,13 +3,20 @@ import { AuthenticatedRequest, PhoneContactInput } from '../types/index.js';
 import { store } from '../data/store.js';
 import { sendSuccess, sendError } from '../utils/response.js';
 import { storageProvider, currencyService } from '../services/providers/index.js';
+import {
+  ensureUserReferralCode,
+  syncSubscriptionStatus,
+  applyReferralCode,
+  REFERRAL_REWARD_RUPEES,
+} from '../services/referral.service.js';
 
 export const getMe = async (req: AuthenticatedRequest, res: Response) => {
   const currentUserId = req.user?.id || 'usr_me';
-  const user = store.findUserById(currentUserId) || req.user;
-  if (!user) {
+  const rawUser = store.findUserById(currentUserId) || req.user;
+  if (!rawUser) {
     return sendError(res, 'User session not found', 404, 'NOT_FOUND');
   }
+  const user = ensureUserReferralCode(syncSubscriptionStatus(rawUser));
   const { passwordHash: _, mPin: __, ...safeUser } = user;
   return sendSuccess(res, safeUser);
 };
@@ -111,4 +118,48 @@ export const deleteAccount = async (req: AuthenticatedRequest, res: Response) =>
   }
 
   return sendSuccess(res, { deleted: true }, 'Account and all related data deleted permanently');
+};
+
+export const getReferralInfo = async (req: AuthenticatedRequest, res: Response) => {
+  const currentUserId = req.user?.id || 'usr_me';
+  const rawUser = store.findUserById(currentUserId);
+  if (!rawUser) {
+    return sendError(res, 'User not found', 404, 'NOT_FOUND');
+  }
+  const user = ensureUserReferralCode(syncSubscriptionStatus(rawUser));
+  return sendSuccess(res, {
+    referralCode: user.referralCode,
+    referredBy: user.referredBy || null,
+    referralCount: user.referralCount || 0,
+    referralEarnings: user.referralEarnings || 0,
+    rewardPerReferral: REFERRAL_REWARD_RUPEES,
+    subscriptionTier: user.subscriptionTier || 'free',
+    subscriptionExpiresAt: user.subscriptionExpiresAt || null,
+  });
+};
+
+export const applyReferral = async (req: AuthenticatedRequest, res: Response) => {
+  const currentUserId = req.user?.id || 'usr_me';
+  const rawUser = store.findUserById(currentUserId);
+  if (!rawUser) {
+    return sendError(res, 'User not found', 404, 'NOT_FOUND');
+  }
+
+  const { referralCode } = req.body;
+  if (!referralCode || typeof referralCode !== 'string') {
+    return sendError(res, 'Referral code is required', 400, 'VALIDATION_ERROR');
+  }
+
+  const user = ensureUserReferralCode(rawUser);
+  const result = applyReferralCode(user, referralCode);
+  if (!result.success) {
+    return sendError(res, result.message, 400, 'REFERRAL_ERROR');
+  }
+
+  const { passwordHash: _, mPin: __, ...safeUser } = result.updatedUser || user;
+  return sendSuccess(res, {
+    message: result.message,
+    referrerName: result.referrerName,
+    user: safeUser,
+  }, result.message);
 };

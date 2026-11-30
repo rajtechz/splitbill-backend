@@ -5,6 +5,12 @@ import { generateTokens, verifyRefreshToken } from '../utils/jwt.js';
 import { sendSuccess, sendError } from '../utils/response.js';
 import { User, AuthenticatedRequest } from '../types/index.js';
 import { otpProvider } from '../services/providers/index.js';
+import {
+  TRIAL_DAYS,
+  ensureUserReferralCode,
+  syncSubscriptionStatus,
+  applyReferralCode,
+} from '../services/referral.service.js';
 
 export const login = async (req: Request, res: Response) => {
   const { email, password } = req.body;
@@ -28,8 +34,9 @@ export const login = async (req: Request, res: Response) => {
     }
   }
 
-  const tokens = generateTokens(user);
-  const { passwordHash: _, mPin: __, ...safeUser } = user;
+  const syncedUser = ensureUserReferralCode(syncSubscriptionStatus(user));
+  const tokens = generateTokens(syncedUser);
+  const { passwordHash: _, mPin: __, ...safeUser } = syncedUser;
 
   console.log('\n======================================================');
   console.log('🔐 [AUTH API - LOGIN SUCCESS]');
@@ -47,7 +54,7 @@ export const login = async (req: Request, res: Response) => {
 };
 
 export const register = async (req: Request, res: Response) => {
-  const { name, email, password, phoneNumber, defaultCurrency, country } = req.body;
+  const { name, email, password, phoneNumber, defaultCurrency, country, referralCode } = req.body;
 
   if (!name || !email) {
     return sendError(res, 'Name and email are required', 400, 'VALIDATION_ERROR');
@@ -60,8 +67,9 @@ export const register = async (req: Request, res: Response) => {
   }
 
   const passwordHash = password ? bcrypt.hashSync(password, 8) : undefined;
+  const trialExpiresAt = new Date(Date.now() + TRIAL_DAYS * 24 * 60 * 60 * 1000).toISOString();
 
-  const newUser: User = {
+  let newUser: User = {
     id: `usr_${Date.now()}`,
     name: name.trim(),
     email: email.trim().toLowerCase(),
@@ -71,10 +79,24 @@ export const register = async (req: Request, res: Response) => {
     country: country || 'IN',
     isPinEnabled: false,
     isBiometricsEnabled: false,
+    subscriptionTier: 'pro',
+    subscriptionExpiresAt: trialExpiresAt,
+    hasUsedFreeTrial: true,
+    referralCount: 0,
+    referralEarnings: 0,
     createdAt: new Date().toISOString(),
   };
 
   store.createUser(newUser);
+  newUser = ensureUserReferralCode(newUser);
+
+  if (referralCode && typeof referralCode === 'string' && referralCode.trim()) {
+    const refResult = applyReferralCode(newUser, referralCode);
+    if (refResult.success && refResult.updatedUser) {
+      newUser = refResult.updatedUser;
+    }
+  }
+
   const tokens = generateTokens(newUser);
   const { passwordHash: _, mPin: __, ...safeUser } = newUser;
 
@@ -177,8 +199,9 @@ export const verifyOtp = async (req: Request, res: Response) => {
     console.log(`🆕 [AUTH API] Auto-created new user for ${target} with ID: ${user.id}`);
   }
 
-  const tokens = generateTokens(user);
-  const { passwordHash: _, mPin: __, ...safeUser } = user;
+  const syncedUser = ensureUserReferralCode(syncSubscriptionStatus(user));
+  const tokens = generateTokens(syncedUser);
+  const { passwordHash: _, mPin: __, ...safeUser } = syncedUser;
 
   console.log('\n======================================================');
   console.log('✅ [AUTH API - OTP VERIFIED & LOGGED IN]');

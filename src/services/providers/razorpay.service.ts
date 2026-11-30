@@ -12,15 +12,15 @@ export const razorpay = new Razorpay({
 
 export const PLAN_PRICING = {
   annual: {
-    amountInPaise: 149900, // ₹1,499.00
-    displayAmount: '₹1,499',
+    amountInPaise: 29900, // ₹299.00
+    displayAmount: '₹299',
     period: 'year',
     durationDays: 365,
     name: 'SplitMate Pro Annual Plan',
   },
   monthly: {
-    amountInPaise: 19900, // ₹199.00
-    displayAmount: '₹199',
+    amountInPaise: 3000, // ₹30.00
+    displayAmount: '₹30',
     period: 'month',
     durationDays: 30,
     name: 'SplitMate Pro Monthly Plan',

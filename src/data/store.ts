@@ -85,6 +85,10 @@ class Store {
   }
 
   // --- Users ---
+  getUsers(): User[] {
+    return [...this.data.users];
+  }
+
   findUserById(id: string): User | undefined {
     return this.data.users.find(u => u.id === id);
   }
