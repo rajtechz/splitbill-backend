@@ -108,6 +108,7 @@ export class CloudinaryStorageProvider implements IStorageProvider {
       const res = await cloudinary.uploader.upload(dataUri, {
         folder: `splitmate/${prefix}`,
         resource_type: 'auto',
+        timeout: 8000,
       });
 
       return res.secure_url;

@@ -47,7 +47,14 @@ export const createApp = () => {
         }
 
         if (req.body && Object.keys(req.body).length > 0) {
-          console.log(`📥 Request Body:`, JSON.stringify(req.body, null, 2));
+          const safeBody = { ...req.body };
+          if (typeof safeBody.receiptBase64 === 'string') {
+            safeBody.receiptBase64 = `[base64 ${safeBody.receiptBase64.length} chars]`;
+          }
+          if (typeof safeBody.base64 === 'string') {
+            safeBody.base64 = `[base64 ${safeBody.base64.length} chars]`;
+          }
+          console.log(`📥 Request Body:`, JSON.stringify(safeBody, null, 2));
         }
 
         if (responseBody) {

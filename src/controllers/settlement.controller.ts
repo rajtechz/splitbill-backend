@@ -5,10 +5,51 @@ import { sendSuccess, sendError } from '../utils/response.js';
 import { recalculateBalances } from '../services/balance.service.js';
 import { notificationProvider, storageProvider } from '../services/providers/index.js';
 
+const resolveRegisteredUserId = (rawId: string, fallbackName?: string): string => {
+  if (!rawId) return rawId;
+  if (store.findUserById(rawId)) return rawId;
+
+  const friend = store.getFriends().find(f => f.id === rawId || f.userId === rawId);
+  if (friend) {
+    const matched =
+      (friend.email ? store.findUserByEmail(friend.email) : undefined) ||
+      (friend.phoneNumber ? store.findUserByPhone(friend.phoneNumber) : undefined);
+    if (matched) return matched.id;
+  }
+
+  if (fallbackName) {
+    const cleanName = fallbackName.trim().toLowerCase();
+    const byName = store.getUsers().find(u => u.name.trim().toLowerCase() === cleanName);
+    if (byName) return byName.id;
+  }
+
+  return rawId;
+};
+
 export const getSettlements = async (req: AuthenticatedRequest, res: Response) => {
+  const currentUserId = req.user?.id || 'usr_me';
+  const currentUser = store.findUserById(currentUserId);
   const { groupId } = req.query;
-  const settlements = store.getSettlements(groupId as string | undefined);
-  return sendSuccess(res, settlements);
+  const allSettlements = store.getSettlements(groupId as string | undefined);
+
+  const userSettlements = allSettlements.filter(s => {
+    if (s.payerId === currentUserId || s.receiverId === currentUserId) return true;
+    const resolvedPayer = resolveRegisteredUserId(s.payerId, s.payerName);
+    const resolvedReceiver = resolveRegisteredUserId(s.receiverId, s.receiverName);
+    if (resolvedPayer === currentUserId || resolvedReceiver === currentUserId) return true;
+    if (currentUser?.name) {
+      const myName = currentUser.name.trim().toLowerCase();
+      if (
+        s.payerName?.trim().toLowerCase() === myName ||
+        s.receiverName?.trim().toLowerCase() === myName
+      ) {
+        return true;
+      }
+    }
+    return false;
+  });
+
+  return sendSuccess(res, userSettlements);
 };
 
 export const recordSettlement = async (req: AuthenticatedRequest, res: Response) => {
@@ -45,14 +86,16 @@ export const recordSettlement = async (req: AuthenticatedRequest, res: Response)
   }
 
   const group = data.groupId ? store.findGroupById(data.groupId) : undefined;
+  const resolvedPayerId = resolveRegisteredUserId(data.payerId, data.payerName);
+  const resolvedReceiverId = resolveRegisteredUserId(data.receiverId, data.receiverName);
 
   const newSettlement: Settlement = {
     id: `set_${Date.now()}`,
     groupId: data.groupId || null,
     groupName: data.groupName || group?.name,
-    payerId: data.payerId,
+    payerId: resolvedPayerId,
     payerName: data.payerName,
-    receiverId: data.receiverId,
+    receiverId: resolvedReceiverId,
     receiverName: data.receiverName,
     amount: Number(data.amount),
     currency: data.currency || group?.currency || req.user?.defaultCurrency || 'INR',
