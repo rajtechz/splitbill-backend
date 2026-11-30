@@ -98,3 +98,17 @@ export const getUserById = async (req: AuthenticatedRequest, res: Response) => {
   const { passwordHash: _, mPin: __, ...safeUser } = user;
   return sendSuccess(res, safeUser);
 };
+
+export const deleteAccount = async (req: AuthenticatedRequest, res: Response) => {
+  const currentUserId = req.user?.id;
+  if (!currentUserId) {
+    return sendError(res, 'Unauthorized', 401, 'UNAUTHORIZED');
+  }
+
+  const deleted = await store.deleteAccountAndAllData(currentUserId);
+  if (!deleted) {
+    return sendError(res, 'User account not found', 404, 'NOT_FOUND');
+  }
+
+  return sendSuccess(res, { deleted: true }, 'Account and all related data deleted permanently');
+};

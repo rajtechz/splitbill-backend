@@ -4,18 +4,63 @@ import { store } from '../data/store.js';
 import { sendSuccess, sendError } from '../utils/response.js';
 import { recalculateBalances } from '../services/balance.service.js';
 
+const normalizePhone10 = (phone?: string): string => {
+  if (!phone) return '';
+  const digits = phone.replace(/\D/g, '');
+  return digits.length >= 10 ? digits.slice(-10) : digits;
+};
+
+const isUserInGroup = (group: Group, userId: string): boolean => {
+  if (group.createdBy === userId) return true;
+
+  const currentUser = store.findUserById(userId);
+  const currentEmail = currentUser?.email?.trim().toLowerCase();
+  const currentPhone = normalizePhone10(currentUser?.phoneNumber);
+  const friends = store.getFriends();
+
+  return group.members.some(m => {
+    if (m.userId === userId) return true;
+    if (currentEmail && m.email && m.email.trim().toLowerCase() === currentEmail) {
+      return true;
+    }
+    if (currentPhone || currentEmail) {
+      const matchedFriend = friends.find(
+        f => f.id === m.userId || f.userId === m.userId
+      );
+      if (matchedFriend) {
+        if (
+          currentEmail &&
+          matchedFriend.email &&
+          matchedFriend.email.trim().toLowerCase() === currentEmail
+        ) {
+          return true;
+        }
+        if (
+          currentPhone &&
+          normalizePhone10(matchedFriend.phoneNumber) === currentPhone
+        ) {
+          return true;
+        }
+      }
+    }
+    return false;
+  });
+};
+
 export const getGroups = async (req: AuthenticatedRequest, res: Response) => {
-  recalculateBalances(req.user?.id || 'usr_me');
-  const groups = store.getGroups();
+  const currentUserId = req.user?.id || 'usr_me';
+  recalculateBalances(currentUserId);
+  const groups = store.getGroups().filter(g => isUserInGroup(g, currentUserId));
   return sendSuccess(res, groups);
 };
 
 export const getGroupById = async (req: AuthenticatedRequest, res: Response) => {
+  const currentUserId = req.user?.id || 'usr_me';
   const { id } = req.params;
-  recalculateBalances(req.user?.id || 'usr_me');
+  recalculateBalances(currentUserId);
   const group = store.findGroupById(id);
 
-  if (!group) {
+  if (!group || !isUserInGroup(group, currentUserId)) {
     return sendError(res, `Group ${id} not found`, 404, 'GROUP_NOT_FOUND');
   }
 
@@ -114,11 +159,28 @@ export const addMember = async (req: AuthenticatedRequest, res: Response) => {
     return sendError(res, 'Member userId and name are required', 400, 'VALIDATION_ERROR');
   }
 
+  // Resolve real registered user if memberData was a friend/contact reference
+  let resolvedUserId: string = memberData.userId;
+  let resolvedEmail: string = memberData.email || '';
+  const friendRecord = store
+    .getFriends()
+    .find(f => f.id === memberData.userId || f.userId === memberData.userId);
+  const matchedUser =
+    store.findUserById(memberData.userId) ||
+    (resolvedEmail ? store.findUserByEmail(resolvedEmail) : undefined) ||
+    (friendRecord?.email ? store.findUserByEmail(friendRecord.email) : undefined) ||
+    (friendRecord?.phoneNumber ? store.findUserByPhone(friendRecord.phoneNumber) : undefined);
+
+  if (matchedUser) {
+    resolvedUserId = matchedUser.id;
+    resolvedEmail = resolvedEmail || matchedUser.email || '';
+  }
+
   const member: GroupMember = {
-    userId: memberData.userId,
+    userId: resolvedUserId,
     name: memberData.name,
-    email: memberData.email || '',
-    avatarUrl: memberData.avatarUrl,
+    email: resolvedEmail,
+    avatarUrl: memberData.avatarUrl || matchedUser?.avatarUrl,
     role: memberData.role || 'member',
     joinedAt: new Date().toISOString(),
     netBalance: 0,

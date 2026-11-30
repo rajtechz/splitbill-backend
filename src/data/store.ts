@@ -536,6 +536,153 @@ class Store {
       };
     });
   }
+
+  // --- Delete Account & All Related Data ---
+  async deleteAccountAndAllData(userId: string): Promise<boolean> {
+    const user = this.findUserById(userId);
+    if (!user) return false;
+
+    const userEmail = user.email?.trim().toLowerCase();
+    const userPhoneDigits = user.phoneNumber?.replace(/\D/g, '').slice(-10) || '';
+
+    const matchesUser = (candidate: { userId?: string; id?: string; email?: string; phoneNumber?: string }) => {
+      const cid = candidate.userId || candidate.id;
+      if (cid && cid === userId) return true;
+      if (userEmail && candidate.email && candidate.email.trim().toLowerCase() === userEmail) return true;
+      if (userPhoneDigits && candidate.phoneNumber) {
+        const cDigits = candidate.phoneNumber.replace(/\D/g, '').slice(-10);
+        if (cDigits && cDigits === userPhoneDigits) return true;
+      }
+      return false;
+    };
+
+    // 1. Delete user
+    this.data.users = this.data.users.filter(u => u.id !== userId);
+
+    // 2. Delete matching friend records
+    const deletedFriendIds = new Set<string>();
+    this.data.friends = this.data.friends.filter(f => {
+      if (matchesUser(f)) {
+        deletedFriendIds.add(f.id);
+        return false;
+      }
+      return true;
+    });
+
+    // 3. Delete groups created by user (or left empty), and remove user from other groups
+    const deletedGroupIds = new Set<string>();
+    const updatedGroups: Group[] = [];
+    const remainingGroups: Group[] = [];
+    for (const g of this.data.groups) {
+      const nextMembers = g.members.filter(m => !matchesUser(m));
+      if (g.createdBy === userId || nextMembers.length === 0) {
+        deletedGroupIds.add(g.id);
+      } else {
+        if (nextMembers.length !== g.members.length) {
+          g.members = nextMembers;
+          g.membersCount = nextMembers.length;
+          updatedGroups.push(g);
+        }
+        remainingGroups.push(g);
+      }
+    }
+    this.data.groups = remainingGroups;
+
+    // 4. Delete all expenses created by user, in deleted groups, or involving user
+    const deletedExpenseIds = new Set<string>();
+    this.data.expenses = this.data.expenses.filter(e => {
+      const involvesUser =
+        e.createdBy === userId ||
+        (e.groupId && deletedGroupIds.has(e.groupId)) ||
+        e.participants.some(p => matchesUser(p));
+      if (involvesUser) {
+        deletedExpenseIds.add(e.id);
+        return false;
+      }
+      return true;
+    });
+
+    // 5. Delete all settlements involving user or deleted groups
+    const deletedSettlementIds = new Set<string>();
+    this.data.settlements = this.data.settlements.filter(s => {
+      const involvesUser =
+        (s.groupId && deletedGroupIds.has(s.groupId)) ||
+        s.payerId === userId ||
+        s.receiverId === userId;
+      if (involvesUser) {
+        deletedSettlementIds.add(s.id);
+        return false;
+      }
+      return true;
+    });
+
+    // 6. Delete all activities & notifications related to user or deleted items
+    const deletedActivityIds = new Set<string>();
+    this.data.activities = this.data.activities.filter(a => {
+      const related =
+        a.actorId === userId ||
+        (a.groupId && deletedGroupIds.has(a.groupId)) ||
+        (a.expenseId && deletedExpenseIds.has(a.expenseId));
+      if (related) {
+        deletedActivityIds.add(a.id);
+        return false;
+      }
+      return true;
+    });
+
+    const deletedNotificationIds = new Set<string>();
+    this.data.notifications = this.data.notifications.filter(n => {
+      const related =
+        n.recipientId === userId ||
+        (n.actionData?.groupId && deletedGroupIds.has(n.actionData.groupId)) ||
+        (n.actionData?.expenseId && deletedExpenseIds.has(n.actionData.expenseId));
+      if (related) {
+        deletedNotificationIds.add(n.id);
+        return false;
+      }
+      return true;
+    });
+
+    this.persist();
+
+    // 7. Sync deletions to MongoDB
+    if (isMongoConnected()) {
+      const ops: Promise<any>[] = [
+        UserModel.deleteOne({ id: userId }),
+      ];
+      if (deletedFriendIds.size > 0) {
+        ops.push(FriendModel.deleteMany({ id: { $in: Array.from(deletedFriendIds) } }));
+      }
+      if (deletedGroupIds.size > 0) {
+        ops.push(GroupModel.deleteMany({ id: { $in: Array.from(deletedGroupIds) } }));
+      }
+      for (const ug of updatedGroups) {
+        ops.push(
+          GroupModel.updateOne(
+            { id: ug.id },
+            { $set: { members: ug.members, membersCount: ug.membersCount } }
+          )
+        );
+      }
+      if (deletedExpenseIds.size > 0) {
+        ops.push(ExpenseModel.deleteMany({ id: { $in: Array.from(deletedExpenseIds) } }));
+      }
+      if (deletedSettlementIds.size > 0) {
+        ops.push(SettlementModel.deleteMany({ id: { $in: Array.from(deletedSettlementIds) } }));
+      }
+      if (deletedActivityIds.size > 0) {
+        ops.push(ActivityModel.deleteMany({ id: { $in: Array.from(deletedActivityIds) } }));
+      }
+      if (deletedNotificationIds.size > 0) {
+        ops.push(NotificationModel.deleteMany({ id: { $in: Array.from(deletedNotificationIds) } }));
+      }
+      await Promise.all(ops).catch(err => {
+        console.warn('⚠️ [MONGODB DELETE ACCOUNT ERROR]', err.message);
+      });
+    }
+
+    return true;
+  }
 }
 
 export const store = new Store();
