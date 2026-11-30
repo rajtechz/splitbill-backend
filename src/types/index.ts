@@ -119,6 +119,8 @@ export interface ExpenseParticipant {
   paidAmount: number;
   shareAmount: number;
   netBalance: number;
+  email?: string;
+  phoneNumber?: string;
   percentage?: number;
   shares?: number;
   exactAmount?: number;
@@ -170,6 +172,8 @@ export interface Settlement {
   referenceNumber?: string;
   notes?: string;
   receiptUri?: string;
+  receiptFileName?: string;
+  receiptMimeType?: string;
   createdAt: string;
 }
 

@@ -40,11 +40,15 @@ export class LocalStorageProvider implements IStorageProvider {
     }
 
     try {
-      // Strip base64 prefix if present (e.g. data:image/png;base64,...)
-      const cleanBase64 = base64Data.replace(/^data:image\/\w+;base64,/, '');
+      // Strip any data URI prefix (e.g. data:image/png;base64,... or data:application/pdf;base64,...)
+      const cleanBase64 = base64Data.replace(/^data:[^;]+;base64,/, '');
       const buffer = Buffer.from(cleanBase64, 'base64');
 
-      const ext = options?.mimeType?.split('/')[1] || 'jpg';
+      const nameExt = options?.fileName?.includes('.')
+        ? options.fileName.split('.').pop()?.toLowerCase()
+        : undefined;
+      const mimeExt = options?.mimeType?.split('/').pop()?.split(';')[0]?.toLowerCase();
+      const ext = nameExt || (mimeExt && mimeExt !== 'octet-stream' ? mimeExt : 'bin');
       const fileName = `${prefix}_${Date.now()}_${Math.random().toString(36).substring(2, 6)}.${ext}`;
       const filePath = path.join(this.uploadsDir, fileName);
 

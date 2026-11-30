@@ -142,6 +142,8 @@ const SettlementSchema = new Schema<Settlement>(
     referenceNumber: { type: String },
     notes: { type: String },
     receiptUri: { type: String },
+    receiptFileName: { type: String },
+    receiptMimeType: { type: String },
     createdAt: { type: String, required: true },
   },
   { timestamps: false, versionKey: false }

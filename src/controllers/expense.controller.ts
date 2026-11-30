@@ -31,6 +31,33 @@ export const createExpense = async (req: AuthenticatedRequest, res: Response) =>
   }
 
   const group = data.groupId ? store.findGroupById(data.groupId) : undefined;
+  const allFriends = store.getFriends();
+
+  const resolvedParticipants = (data.participants || []).map((p: any) => {
+    const friendMatch = allFriends.find(
+      f => f.userId === p.userId || (p.email && f.email?.toLowerCase() === p.email.toLowerCase())
+    );
+    const phoneCandidate = p.phoneNumber || friendMatch?.phoneNumber;
+    const emailCandidate = p.email || friendMatch?.email;
+    const matchedUser =
+      store.findUserById(p.userId) ||
+      (phoneCandidate ? store.findUserByPhone(phoneCandidate) : undefined) ||
+      (emailCandidate ? store.findUserByEmail(emailCandidate) : undefined);
+
+    if (matchedUser) {
+      return {
+        ...p,
+        userId: matchedUser.id,
+        email: p.email || matchedUser.email,
+        phoneNumber: p.phoneNumber || matchedUser.phoneNumber,
+      };
+    }
+    return {
+      ...p,
+      email: emailCandidate,
+      phoneNumber: phoneCandidate,
+    };
+  });
 
   const newExpense: Expense = {
     id: `exp_${Date.now()}`,
@@ -46,7 +73,7 @@ export const createExpense = async (req: AuthenticatedRequest, res: Response) =>
     createdBy: currentUserId,
     createdAt: new Date().toISOString(),
     splitMethod: data.splitMethod || 'EQUAL',
-    participants: data.participants || [],
+    participants: resolvedParticipants,
     commentsCount: 0,
     comments: [],
   };

@@ -45,33 +45,43 @@ export const recalculateBalances = (currentUserId = 'usr_me') => {
     });
   }
 
-  // 2. Recalculate friend balances
+  // 2. Recalculate friend balances (match by userId or normalized name/email)
+  const currentUser = store.findUserById(currentUserId);
+  const isSamePerson = (a: { userId?: string; name?: string; email?: string }, b: { userId?: string; name?: string; email?: string }) => {
+    if (a.userId && b.userId && a.userId === b.userId) return true;
+    if (a.email && b.email && a.email.trim().toLowerCase() === b.email.trim().toLowerCase()) return true;
+    if (a.name && b.name && a.name.trim().toLowerCase() === b.name.trim().toLowerCase()) return true;
+    return false;
+  };
+  const meIdentity = { userId: currentUserId, name: currentUser?.name, email: currentUser?.email };
+
   for (const friend of friends) {
     let balance = 0;
+    const friendIdentity = { userId: friend.userId, name: friend.name, email: friend.email };
 
     // Direct and group expenses involving this friend and current user
     for (const exp of expenses) {
-      const userPart = exp.participants.find(p => p.userId === currentUserId);
-      const friendPart = exp.participants.find(p => p.userId === friend.userId);
+      const userPart = exp.participants.find(p => isSamePerson(p, meIdentity));
+      const friendPart = exp.participants.find(p => isSamePerson(p, friendIdentity));
 
       if (userPart && friendPart) {
-        // If current user paid for friend
-        if (userPart.paidAmount > 0) {
-          balance += friendPart.shareAmount;
+        if (userPart.paidAmount > 0 && exp.totalAmount > 0) {
+          balance += friendPart.shareAmount * (userPart.paidAmount / exp.totalAmount);
         }
-        // If friend paid for current user
-        if (friendPart.paidAmount > 0) {
-          balance -= userPart.shareAmount;
+        if (friendPart.paidAmount > 0 && exp.totalAmount > 0) {
+          balance -= userPart.shareAmount * (friendPart.paidAmount / exp.totalAmount);
         }
       }
     }
 
     // Settlements between current user and friend
     for (const s of settlements) {
-      if (s.status === 'CONFIRMED') {
-        if (s.payerId === friend.userId && s.receiverId === currentUserId) {
+      if (s.status !== 'REJECTED') {
+        const payer = { userId: s.payerId, name: s.payerName };
+        const receiver = { userId: s.receiverId, name: s.receiverName };
+        if (isSamePerson(payer, friendIdentity) && isSamePerson(receiver, meIdentity)) {
           balance -= s.amount;
-        } else if (s.payerId === currentUserId && s.receiverId === friend.userId) {
+        } else if (isSamePerson(payer, meIdentity) && isSamePerson(receiver, friendIdentity)) {
           balance += s.amount;
         }
       }

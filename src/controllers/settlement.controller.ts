@@ -3,7 +3,7 @@ import { AuthenticatedRequest, Settlement } from '../types/index.js';
 import { store } from '../data/store.js';
 import { sendSuccess, sendError } from '../utils/response.js';
 import { recalculateBalances } from '../services/balance.service.js';
-import { notificationProvider } from '../services/providers/index.js';
+import { notificationProvider, storageProvider } from '../services/providers/index.js';
 
 export const getSettlements = async (req: AuthenticatedRequest, res: Response) => {
   const { groupId } = req.query;
@@ -17,6 +17,31 @@ export const recordSettlement = async (req: AuthenticatedRequest, res: Response)
 
   if (!data.payerId || !data.receiverId || !data.amount) {
     return sendError(res, 'Payer, receiver, and amount are required', 400, 'VALIDATION_ERROR');
+  }
+
+  const hasProof =
+    (typeof data.receiptBase64 === 'string' && data.receiptBase64.trim().length > 0) ||
+    (typeof data.receiptUri === 'string' && data.receiptUri.trim().length > 0);
+
+  if (!hasProof) {
+    return sendError(
+      res,
+      'Payment proof (screenshot, photo, PDF, or document) is mandatory to clear any debt',
+      400,
+      'PAYMENT_PROOF_REQUIRED'
+    );
+  }
+
+  let storedReceiptUri: string | undefined = data.receiptUri;
+  if (typeof data.receiptBase64 === 'string' && data.receiptBase64.trim().length > 0) {
+    storedReceiptUri = await storageProvider.uploadBase64(
+      data.receiptBase64,
+      `settlement_proof_${currentUserId}`,
+      {
+        mimeType: data.receiptMimeType,
+        fileName: data.receiptFileName,
+      }
+    );
   }
 
   const group = data.groupId ? store.findGroupById(data.groupId) : undefined;
@@ -36,7 +61,9 @@ export const recordSettlement = async (req: AuthenticatedRequest, res: Response)
     status: data.status || 'CONFIRMED',
     referenceNumber: data.referenceNumber,
     notes: data.notes,
-    receiptUri: data.receiptUri,
+    receiptUri: storedReceiptUri,
+    receiptFileName: data.receiptFileName,
+    receiptMimeType: data.receiptMimeType,
     createdAt: new Date().toISOString(),
   };
 
