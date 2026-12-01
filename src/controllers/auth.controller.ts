@@ -66,6 +66,11 @@ export const register = async (req: Request, res: Response) => {
     return sendError(res, 'An account with this email already exists. Please log in.', 409, 'USER_EXISTS');
   }
 
+  if (phoneNumber && store.findUserByPhone(phoneNumber)) {
+    console.warn(`❌ [AUTH REGISTER FAILED] Phone number already registered: ${phoneNumber}`);
+    return sendError(res, 'An account with this mobile number already exists. Please log in.', 409, 'PHONE_EXISTS');
+  }
+
   const passwordHash = password ? bcrypt.hashSync(password, 8) : undefined;
   const trialExpiresAt = new Date(Date.now() + TRIAL_DAYS * 24 * 60 * 60 * 1000).toISOString();
 

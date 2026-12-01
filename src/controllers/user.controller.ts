@@ -25,6 +25,13 @@ export const updateMe = async (req: AuthenticatedRequest, res: Response) => {
   const currentUserId = req.user?.id || 'usr_me';
   const { name, phoneNumber, upiId, avatarUrl, defaultCurrency, country } = req.body;
 
+  if (phoneNumber) {
+    const existingPhoneOwner = store.findUserByPhone(phoneNumber);
+    if (existingPhoneOwner && existingPhoneOwner.id !== currentUserId) {
+      return sendError(res, 'This mobile number is already linked to another account.', 409, 'PHONE_EXISTS');
+    }
+  }
+
   const updated = store.updateUser(currentUserId, {
     ...(name ? { name } : {}),
     ...(phoneNumber !== undefined ? { phoneNumber } : {}),

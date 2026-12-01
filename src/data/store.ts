@@ -195,7 +195,12 @@ class Store {
     const group = this.findGroupById(groupId);
     if (!group) return null;
 
-    const exists = group.members.some(m => m.userId === member.userId);
+    const newPhone10 = member.phoneNumber ? member.phoneNumber.replace(/\D/g, '').slice(-10) : '';
+    const exists = group.members.some(
+      m =>
+        m.userId === member.userId ||
+        (newPhone10.length >= 10 && m.phoneNumber?.replace(/\D/g, '').slice(-10) === newPhone10)
+    );
     if (!exists) {
       group.members.push(member);
       group.membersCount = group.members.length;

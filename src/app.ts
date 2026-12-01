@@ -4,6 +4,7 @@ import path from 'path';
 import fs from 'fs';
 import { config } from './config/index.js';
 import apiRouter from './routes/index.js';
+import { renderGroupInvitePage } from './controllers/group.controller.js';
 import { errorHandler } from './middleware/error.middleware.js';
 import { sendSuccess } from './utils/response.js';
 
@@ -99,6 +100,7 @@ export const createApp = () => {
 
   app.get('/health', healthCheck);
   app.get('/api/v1/health', healthCheck);
+  app.get('/join/:inviteCode', renderGroupInvitePage);
 
   // Root welcome
   app.get('/', (_req: Request, res: Response) => {

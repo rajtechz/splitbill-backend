@@ -83,6 +83,7 @@ export interface GroupMember {
   userId: string;
   name: string;
   email: string;
+  phoneNumber?: string;
   avatarUrl?: string;
   role: 'admin' | 'member';
   joinedAt: string;
@@ -101,6 +102,7 @@ export interface Group {
   userBalance: number;
   members: GroupMember[];
   createdBy: string;
+  inviteCode?: string;
   createdAt: string;
   updatedAt?: string;
   archived?: boolean;
@@ -109,6 +111,7 @@ export interface Group {
 export interface Friend {
   id: string;
   userId: string;
+  ownerId?: string;
   name: string;
   email: string;
   phoneNumber?: string;
@@ -153,6 +156,7 @@ export interface Expense {
   notes?: string;
   receiptUri?: string;
   createdBy: string;
+  inviteCode?: string;
   createdAt: string;
   updatedAt?: string;
   splitMethod: SplitMethod;

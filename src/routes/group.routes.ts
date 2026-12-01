@@ -7,6 +7,7 @@ import {
   deleteGroup,
   addMember,
   removeMember,
+  joinGroupByCode,
 } from '../controllers/group.controller.js';
 import { requireAuth } from '../middleware/auth.middleware.js';
 
@@ -16,6 +17,7 @@ router.use(requireAuth);
 
 router.get('/', getGroups);
 router.post('/', createGroup);
+router.post('/join', joinGroupByCode);
 router.get('/:id', getGroupById);
 router.patch('/:id', updateGroup);
 router.delete('/:id', deleteGroup);

@@ -4,18 +4,23 @@ import { store } from '../data/store.js';
 import { sendSuccess, sendError } from '../utils/response.js';
 import { recalculateBalances } from '../services/balance.service.js';
 import { notificationProvider } from '../services/providers/index.js';
+import { isUserInExpense } from '../utils/visibility.js';
 
 export const getExpenses = async (req: AuthenticatedRequest, res: Response) => {
+  const currentUserId = req.user?.id || 'usr_me';
   const { groupId } = req.query;
-  const expenses = store.getExpenses(groupId as string | undefined);
+  const expenses = store
+    .getExpenses(groupId as string | undefined)
+    .filter(e => isUserInExpense(e, currentUserId));
   return sendSuccess(res, expenses);
 };
 
 export const getExpenseById = async (req: AuthenticatedRequest, res: Response) => {
+  const currentUserId = req.user?.id || 'usr_me';
   const { id } = req.params;
   const expense = store.findExpenseById(id);
 
-  if (!expense) {
+  if (!expense || !isUserInExpense(expense, currentUserId)) {
     return sendError(res, `Expense ${id} not found`, 404, 'EXPENSE_NOT_FOUND');
   }
 
