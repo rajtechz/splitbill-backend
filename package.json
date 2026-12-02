@@ -4,9 +4,10 @@
   "description": "Production-grade REST API backend for SplitMate Expense Sharing Application",
   "main": "dist/server.js",
   "scripts": {
-    "dev": "tsx watch src/server.ts",
-    "backend": "tsx watch src/server.ts",
-    "server": "tsx watch src/server.ts",
+    "dev": "nodemon",
+    "dev:tsx": "tsx watch src/server.ts",
+    "backend": "nodemon",
+    "server": "nodemon",
     "build": "tsc",
     "start": "node dist/server.js",
     "seed:mongo": "tsx src/database/seedMongo.ts",
@@ -40,6 +41,7 @@
     "typescript": "^5.7.2"
   },
   "devDependencies": {
+    "nodemon": "^3.1.14",
     "tsx": "^4.19.2"
   }
 }
