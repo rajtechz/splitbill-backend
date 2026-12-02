@@ -7,6 +7,7 @@ import apiRouter from './routes/index.js';
 import { renderGroupInvitePage } from './controllers/group.controller.js';
 import { errorHandler } from './middleware/error.middleware.js';
 import { sendSuccess } from './utils/response.js';
+import { redisService } from './services/redis.service.js';
 
 export const createApp = () => {
   const app = express();
@@ -94,6 +95,7 @@ export const createApp = () => {
       version: '1.0.0',
       timestamp: new Date().toISOString(),
       environment: config.nodeEnv,
+      redis: redisService.isConnected() ? 'connected' : 'fallback',
       uptimeSeconds: Math.floor(process.uptime()),
     }, 'SplitMate server is healthy');
   };

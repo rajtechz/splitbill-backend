@@ -33,6 +33,7 @@
     "dotenv": "^16.4.7",
     "express": "^4.21.2",
     "firebase-admin": "^14.5.0",
+    "ioredis": "^6.1.0",
     "jsonwebtoken": "^9.0.2",
     "mongoose": "^9.12.1",
     "razorpay": "^2.9.8",

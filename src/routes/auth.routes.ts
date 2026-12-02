@@ -13,12 +13,25 @@ import {
   getSecuritySettings,
 } from '../controllers/auth.controller.js';
 import { optionalAuth } from '../middleware/auth.middleware.js';
+import { createRateLimiter } from '../middleware/rateLimit.middleware.js';
 
 const router = Router();
 
-router.post('/login', login);
-router.post('/register', register);
-router.post('/otp/send', sendOtp);
+const authRateLimiter = createRateLimiter({
+  keyPrefix: 'auth',
+  windowSeconds: 900, // 15 minutes
+  maxRequests: 30,
+});
+
+const otpRateLimiter = createRateLimiter({
+  keyPrefix: 'otp',
+  windowSeconds: 300, // 5 minutes
+  maxRequests: 15,
+});
+
+router.post('/login', authRateLimiter, login);
+router.post('/register', authRateLimiter, register);
+router.post('/otp/send', otpRateLimiter, sendOtp);
 router.post('/otp/verify', verifyOtp);
 router.post('/refresh-token', refreshToken);
 router.post('/forgot-password', forgotPassword);
